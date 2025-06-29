@@ -37,3 +37,5 @@ debug_response.html
 
 # Built binary
 goperplexed
+
+.env
