@@ -1,9 +1,11 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	serpapi "github.com/serpapi/google-search-results-golang"
 )
@@ -63,7 +65,15 @@ func main() {
 		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
 	}
 
-	res, err := SerpApiGoogleSearch("anish biswas", "en", "India", apiKey)
+	fmt.Print("Enter search query: ")
+	reader := bufio.NewReader(os.Stdin)
+	query, err := reader.ReadString('\n')
+	if err != nil {
+		log.Fatalf("Error reading query: %v", err)
+	}
+	query = strings.TrimSpace(query)
+
+	res, err := SerpApiGoogleSearch(query, "en", "India", apiKey)
 	if err != nil {
 		log.Printf("Error: %v", err)
 		return
