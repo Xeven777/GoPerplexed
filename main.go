@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -145,7 +146,6 @@ func main() {
 		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
 	}
 
-	// Ensure results directory exists
 	if err := os.MkdirAll("results", 0755); err != nil {
 		log.Fatalf("Failed to create results directory: %v", err)
 	}
@@ -168,9 +168,9 @@ func main() {
 		return
 	}
 	log.Printf("Scraping completed, got %d results", len(searchResults))
-
-	// Limit concurrent scrapes/writes with a worker pool
-	const maxWorkers = 8
+	numCPU := runtime.NumCPU()
+	runtime.GOMAXPROCS(numCPU)
+	maxWorkers := numCPU
 	var wg sync.WaitGroup
 	jobs := make(chan GoogleSearchResult, len(searchResults))
 
