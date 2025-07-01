@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -28,14 +29,23 @@ type ScrapedPage struct {
 	Error   error
 }
 
+func sanitizeFileName(name string) string {
+	name = strings.ReplaceAll(name, " ", "_")
+	re := regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+	name = re.ReplaceAllString(name, "")
+	return name
+}
+
 func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchResult, error) {
 	parameter := map[string]string{
 		"q":        query,
 		"hl":       lang,
 		"location": location,
 		"engine":   "google",
-		"num":      "30",
+		"num":      "15",
 	}
+	fmt.Println("Searching your query in Google...")
+	fmt.Println("Hold up for a moment...")
 
 	search := serpapi.NewGoogleSearch(parameter, apiKey)
 	data, err := search.GetJSON()
@@ -44,9 +54,9 @@ func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchRe
 	}
 
 	var results []GoogleSearchResult
-	if organicResults, ok := data["organic_results"].([]interface{}); ok {
+	if organicResults, ok := data["organic_results"].([]any); ok {
 		for i, result := range organicResults {
-			if resultData, ok := result.(map[string]interface{}); ok {
+			if resultData, ok := result.(map[string]any); ok {
 				var link, title, snippet string
 				if l, ok := resultData["link"].(string); ok {
 					link = l
@@ -183,8 +193,8 @@ func main() {
 			log.Printf("Error scraping the url : %s | %v\n ", page.URL, page.Error)
 			continue
 		}
-
-		filename := fmt.Sprintf("results/page_%d_%s.txt", page.Rank, page.Title)
+		newTitle := sanitizeFileName(page.Title)
+		filename := fmt.Sprintf("results/page_%d_%s.txt", page.Rank, newTitle)
 		log.Printf("Successfully scraped %d . %s , URL : %s ", page.Rank, page.Title, page.URL)
 		err := SaveTextToFile(page.Content, filename)
 
