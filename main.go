@@ -81,7 +81,18 @@ func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchRe
 }
 
 func SaveTextToFile(text, filePath string) error {
-	return os.WriteFile(filePath, []byte(text), 0644)
+	// Use buffered writer for efficiency
+	file, err := os.Create(filePath)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	writer := bufio.NewWriter(file)
+	_, err = writer.WriteString(text)
+	if err != nil {
+		return err
+	}
+	return writer.Flush()
 }
 
 func scrapeCleanText(url string) (string, error) {
@@ -99,20 +110,20 @@ func scrapeCleanText(url string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("failed to parse HTML: %w", err)
 	}
-	doc.Find("script").Remove()   // Remove all <script> tags
-	doc.Find("style").Remove()    // Remove all <style> tags
-	doc.Find("noscript").Remove() // Often contains fallback content, but usually not primary text
-	doc.Find("nav").Remove()      // Remove navigation elements
-	doc.Find("form").Remove()     // Remove forms
-	doc.Find("iframe").Remove()   // Remove iframes
-	doc.Find("menu").Remove()     // Remove menu elements (like the "MenuMenuCloseClose")
+	doc.Find("script").Remove()
+	doc.Find("style").Remove()
+	doc.Find("noscript").Remove()
+	doc.Find("nav").Remove()
+	doc.Find("form").Remove()
+	doc.Find("iframe").Remove()
+	doc.Find("menu").Remove()
 
 	var contentBuilder strings.Builder
 	var foundSpecificContent = false
 
 	doc.Find("main, section, div, article, div[role='main'], div.main-content, div.post-content").Each(func(i int, s *goquery.Selection) {
 		contentBuilder.WriteString(s.Text())
-		contentBuilder.WriteString("\n\n") // Add double newline for separation
+		contentBuilder.WriteString("\n\n")
 		foundSpecificContent = true
 	})
 
@@ -121,10 +132,8 @@ func scrapeCleanText(url string) (string, error) {
 	}
 
 	rawText := contentBuilder.String()
-
 	cleanedText := strings.ReplaceAll(rawText, "\n", " ")
 	cleanedText = strings.Join(strings.Fields(cleanedText), " ")
-
 	cleanedText = strings.TrimSpace(cleanedText)
 
 	return cleanedText, nil
@@ -134,6 +143,11 @@ func main() {
 	apiKey := os.Getenv("SERPAPI_KEY")
 	if apiKey == "" {
 		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
+	}
+
+	// Ensure results directory exists
+	if err := os.MkdirAll("results", 0755); err != nil {
+		log.Fatalf("Failed to create results directory: %v", err)
 	}
 
 	fmt.Print("Enter search query: ")
@@ -155,54 +169,49 @@ func main() {
 	}
 	log.Printf("Scraping completed, got %d results", len(searchResults))
 
+	// Limit concurrent scrapes/writes with a worker pool
+	const maxWorkers = 8
 	var wg sync.WaitGroup
-	resultsChannel := make(chan ScrapedPage, len(searchResults))
-	log.Println("starting concurrent scraping...")
-	for _, result := range searchResults {
-		if !strings.HasPrefix(result.ResultUrl, "http") {
-			log.Printf("Skipping invalid URL : %s \n", result.ResultUrl)
-			continue
-		}
-		wg.Add(1)
+	jobs := make(chan GoogleSearchResult, len(searchResults))
 
-		go func(r GoogleSearchResult) {
-			defer wg.Done()
+	// Worker function: scrape and write file immediately
+	worker := func() {
+		defer wg.Done()
+		for r := range jobs {
+			if !strings.HasPrefix(r.ResultUrl, "http") {
+				log.Printf("Skipping invalid URL : %s \n", r.ResultUrl)
+				continue
+			}
 			log.Printf("Scraping URL: %s\n", r.ResultUrl)
 			content, err := scrapeCleanText(r.ResultUrl)
 			if err != nil {
-				resultsChannel <- ScrapedPage{URL: r.ResultUrl, Rank: r.ResultRank, Title: r.ResultTitle, Error: err}
-				return
+				log.Printf("Error scraping the url : %s | %v\n ", r.ResultUrl, err)
+				continue
 			}
-			resultsChannel <- ScrapedPage{URL: r.ResultUrl, Rank: r.ResultRank, Title: r.ResultTitle, Content: content}
-		}(result)
-	}
-	go func() {
-		wg.Wait()
-		close(resultsChannel)
-	}()
-
-	var allScrapedPages []ScrapedPage
-	for ScrapedPage := range resultsChannel {
-		allScrapedPages = append(allScrapedPages, ScrapedPage)
-	}
-
-	log.Println("All scraping go routines has finished.. lesgoo ...")
-
-	for _, page := range allScrapedPages {
-		if page.Error != nil {
-			log.Printf("Error scraping the url : %s | %v\n ", page.URL, page.Error)
-			continue
-		}
-		newTitle := sanitizeFileName(page.Title)
-		filename := fmt.Sprintf("results/page_%d_%s.txt", page.Rank, newTitle)
-		log.Printf("Successfully scraped %d . %s , URL : %s ", page.Rank, page.Title, page.URL)
-		err := SaveTextToFile(page.Content, filename)
-
-		if err != nil {
-			log.Printf("Error saving content for %d.%s \n", page.Rank, page.Title)
-		} else {
-			log.Printf("File successfully saved to %s\n", filename)
+			newTitle := sanitizeFileName(r.ResultTitle)
+			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
+			err = SaveTextToFile(content, filename)
+			if err != nil {
+				log.Printf("Error saving content for %d.%s \n", r.ResultRank, r.ResultTitle)
+			} else {
+				log.Printf("File successfully saved to %s\n", filename)
+			}
 		}
 	}
+
+	log.Println("starting concurrent scraping and writing...")
+	// Start worker goroutines
+	for range maxWorkers {
+		wg.Add(1)
+		go worker()
+	}
+
+	// Feed jobs
+	for _, result := range searchResults {
+		jobs <- result
+	}
+	close(jobs)
+	wg.Wait()
+
 	fmt.Print("\n\n---Completed Lets gooo!---\n\n")
 }
