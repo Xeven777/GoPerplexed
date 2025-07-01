@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/PuerkitoBio/goquery"
 	serpapi "github.com/serpapi/google-search-results-golang"
@@ -16,6 +18,14 @@ type GoogleSearchResult struct {
 	ResultUrl   string
 	ResultTitle string
 	ResultDesc  string
+}
+
+type ScrapedPage struct {
+	URL     string
+	Rank    int
+	Content string
+	Title   string
+	Error   error
 }
 
 func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchResult, error) {
@@ -111,43 +121,78 @@ func scrapeCleanText(url string) (string, error) {
 }
 
 func main() {
-	portfolioURL := "https://anish7.me/" // Replace with the actual URL you scraped
-
-	cleanedContent, err := scrapeCleanText(portfolioURL)
-	if err != nil {
-		log.Fatalf("Error scraping: %v", err)
+	apiKey := os.Getenv("SERPAPI_KEY")
+	if apiKey == "" {
+		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
 	}
-	// fmt.Println(cleanedContent)
-	SaveTextToFile(cleanedContent, "anish7.txt")
+
+	fmt.Print("Enter search query: ")
+	reader := bufio.NewReader(os.Stdin)
+	query, err := reader.ReadString('\n')
+	if err != nil {
+		log.Fatalf("Error reading query: %v", err)
+	}
+	query = strings.TrimSpace(query)
+
+	searchResults, err := SerpApiGoogleSearch(query, "en", "India", apiKey)
+	if err != nil {
+		log.Printf("Error: %v", err)
+		return
+	}
+	if len(searchResults) == 0 {
+		log.Println("No results found")
+		return
+	}
+	log.Printf("Scraping completed, got %d results", len(searchResults))
+
+	var wg sync.WaitGroup
+	resultsChannel := make(chan ScrapedPage, len(searchResults))
+	log.Println("starting concurrent scraping...")
+	for _, result := range searchResults {
+		if !strings.HasPrefix(result.ResultUrl, "http") {
+			log.Printf("Skipping invalid URL : %s \n", result.ResultUrl)
+			continue
+		}
+		wg.Add(1)
+
+		go func(r GoogleSearchResult) {
+			defer wg.Done()
+			log.Printf("Scraping URL: %s\n", r.ResultUrl)
+			content, err := scrapeCleanText(r.ResultUrl)
+			if err != nil {
+				resultsChannel <- ScrapedPage{URL: r.ResultUrl, Rank: r.ResultRank, Title: r.ResultTitle, Error: err}
+				return
+			}
+			resultsChannel <- ScrapedPage{URL: r.ResultUrl, Rank: r.ResultRank, Title: r.ResultTitle, Content: content}
+		}(result)
+	}
+	go func() {
+		wg.Wait()
+		close(resultsChannel)
+	}()
+
+	var allScrapedPages []ScrapedPage
+	for ScrapedPage := range resultsChannel {
+		allScrapedPages = append(allScrapedPages, ScrapedPage)
+	}
+
+	log.Println("All scraping go routines has finished.. lesgoo ...")
+
+	for _, page := range allScrapedPages {
+		if page.Error != nil {
+			log.Printf("Error scraping the url : %s | %v\n ", page.URL, page.Error)
+			continue
+		}
+
+		filename := fmt.Sprintf("results/page_%d_%s.txt", page.Rank, page.Title)
+		log.Printf("Successfully scraped %d . %s , URL : %s ", page.Rank, page.Title, page.URL)
+		err := SaveTextToFile(page.Content, filename)
+
+		if err != nil {
+			log.Printf("Error saving content for %d.%s \n", page.Rank, page.Title)
+		} else {
+			log.Printf("File successfully saved to %s\n", filename)
+		}
+	}
+	fmt.Print("\n\n---Completed Lets gooo!---\n\n")
 }
-
-// func main() {
-// 	apiKey := os.Getenv("SERPAPI_KEY")
-// 	if apiKey == "" {
-// 		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
-// 	}
-
-// 	fmt.Print("Enter search query: ")
-// 	reader := bufio.NewReader(os.Stdin)
-// 	query, err := reader.ReadString('\n')
-// 	if err != nil {
-// 		log.Fatalf("Error reading query: %v", err)
-// 	}
-// 	query = strings.TrimSpace(query)
-
-// 	res, err := SerpApiGoogleSearch(query, "en", "India", apiKey)
-// 	if err != nil {
-// 		log.Printf("Error: %v", err)
-// 		return
-// 	}
-// 	log.Printf("Scraping completed, got %d results", len(res))
-// 	if len(res) == 0 {
-// 		log.Println("No results found")
-// 		return
-// 	}
-// 	log.Printf("Printing results:")
-// 	for _, result := range res {
-// 		fmt.Printf("Rank: %d\nTitle: %s\nURL: %s\nDescription: %s\n\n",
-// 			result.ResultRank, result.ResultTitle, result.ResultUrl, result.ResultDesc)
-// 	}
-// }
