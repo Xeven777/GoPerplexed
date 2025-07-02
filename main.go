@@ -188,6 +188,10 @@ func main() {
 				log.Printf("Error scraping the url : %s | %v\n ", r.ResultUrl, err)
 				continue
 			}
+			if content == "" {
+				log.Printf("Skipping empty content for %d.%s \n", r.ResultRank, r.ResultTitle)
+				continue
+			}
 			newTitle := sanitizeFileName(r.ResultTitle)
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
