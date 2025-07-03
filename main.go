@@ -234,6 +234,6 @@ func main() {
 	color.Magenta("🚀 Happy searching!\n")
 
 	color.Green("Made by Anish✨")
-	color.HiBlue("www.anish7.me")
-
+	link := "\033]8;;https://www.anish7.me\033\\Visit my website\033]8;;\033\\"
+	fmt.Println(link)
 }
