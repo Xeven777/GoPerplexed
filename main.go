@@ -4,38 +4,13 @@ import (
 	"bufio"
 	"fmt"
 	"log"
-	"net/http"
 	"os"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 
-	"github.com/PuerkitoBio/goquery"
 	serpapi "github.com/serpapi/google-search-results-golang"
 )
-
-type GoogleSearchResult struct {
-	ResultRank  int
-	ResultUrl   string
-	ResultTitle string
-	ResultDesc  string
-}
-
-type ScrapedPage struct {
-	URL     string
-	Rank    int
-	Content string
-	Title   string
-	Error   error
-}
-
-func sanitizeFileName(name string) string {
-	name = strings.ReplaceAll(name, " ", "_")
-	re := regexp.MustCompile(`[^a-zA-Z0-9_-]`)
-	name = re.ReplaceAllString(name, "")
-	return name
-}
 
 func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchResult, error) {
 	parameter := map[string]string{
@@ -81,65 +56,6 @@ func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchRe
 	return results, nil
 }
 
-func SaveTextToFile(text, filePath string) error {
-	// Use buffered writer for efficiency
-	file, err := os.Create(filePath)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-	writer := bufio.NewWriter(file)
-	_, err = writer.WriteString(text)
-	if err != nil {
-		return err
-	}
-	return writer.Flush()
-}
-
-func scrapeCleanText(url string) (string, error) {
-	res, err := http.Get(url)
-	if err != nil {
-		return "", fmt.Errorf("failed to fetch URL: %w", err)
-	}
-	defer res.Body.Close()
-
-	if res.StatusCode != 200 {
-		return "", fmt.Errorf("bad status code: %d %s", res.StatusCode, res.Status)
-	}
-
-	doc, err := goquery.NewDocumentFromReader(res.Body)
-	if err != nil {
-		return "", fmt.Errorf("failed to parse HTML: %w", err)
-	}
-	doc.Find("script").Remove()
-	doc.Find("style").Remove()
-	doc.Find("noscript").Remove()
-	doc.Find("nav").Remove()
-	doc.Find("form").Remove()
-	doc.Find("iframe").Remove()
-	doc.Find("menu").Remove()
-
-	var contentBuilder strings.Builder
-	var foundSpecificContent = false
-
-	doc.Find("main, section, div, article, div[role='main'], div.main-content, div.post-content").Each(func(i int, s *goquery.Selection) {
-		contentBuilder.WriteString(s.Text())
-		contentBuilder.WriteString("\n\n")
-		foundSpecificContent = true
-	})
-
-	if !foundSpecificContent {
-		contentBuilder.WriteString(doc.Find("body").Text())
-	}
-
-	rawText := contentBuilder.String()
-	cleanedText := strings.ReplaceAll(rawText, "\n", " ")
-	cleanedText = strings.Join(strings.Fields(cleanedText), " ")
-	cleanedText = strings.TrimSpace(cleanedText)
-
-	return cleanedText, nil
-}
-
 func main() {
 	apiKey := os.Getenv("SERPAPI_KEY")
 	if apiKey == "" {
@@ -183,7 +99,7 @@ func main() {
 				continue
 			}
 			log.Printf("Scraping URL: %s\n", r.ResultUrl)
-			content, err := scrapeCleanText(r.ResultUrl)
+			content, err := ScrapeCleanText(r.ResultUrl)
 			if err != nil {
 				log.Printf("Error scraping the url : %s | %v\n ", r.ResultUrl, err)
 				continue
@@ -192,7 +108,7 @@ func main() {
 				log.Printf("Skipping empty content for %d.%s \n", r.ResultRank, r.ResultTitle)
 				continue
 			}
-			newTitle := sanitizeFileName(r.ResultTitle)
+			newTitle := SanitizeFileName(r.ResultTitle)
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
 			if err != nil {
