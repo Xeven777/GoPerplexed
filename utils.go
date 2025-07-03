@@ -15,10 +15,8 @@ import (
 )
 
 func SaveTextToFile(text, filePath string) error {
-	// Clean the text to ensure valid UTF-8
 	cleanedText := ValidateAndCleanContent(text)
 
-	// Use buffered writer for efficiency
 	file, err := os.Create(filePath)
 	if err != nil {
 		return err
@@ -90,9 +88,6 @@ func ScrapeCleanText(url string) (string, error) {
 	cleanedText = strings.Join(strings.Fields(cleanedText), " ")
 	cleanedText = strings.TrimSpace(cleanedText)
 
-	// Final UTF-8 cleaning and validation
-	cleanedText = ValidateAndCleanContent(cleanedText)
-
 	return cleanedText, nil
 }
 
@@ -103,7 +98,6 @@ func SanitizeFileName(name string) string {
 	return name
 }
 
-// CleanUTF8 removes invalid UTF-8 sequences and replaces them with replacement characters
 func CleanUTF8(text string) string {
 	if utf8.ValidString(text) {
 		return text

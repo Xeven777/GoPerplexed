@@ -131,12 +131,6 @@ func main() {
 				continue
 			}
 
-			// Additional validation for content
-			if len(content) > 10*1024*1024 { // 10MB limit
-				log.Printf("Content too large for %d.%s, truncating\n", r.ResultRank, r.ResultTitle)
-				content = content[:10*1024*1024]
-			}
-
 			newTitle := SanitizeFileName(r.ResultTitle)
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
