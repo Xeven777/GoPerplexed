@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,9 +12,18 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"github.com/joho/godotenv"
 )
 
-func BraveSearch(query, apiKey string) ([]GoogleSearchResult, error) {
+func BraveSearch(query string) ([]GoogleSearchResult, error) {
+	_ = godotenv.Load()
+	apiKey := os.Getenv("BRAVE_API_KEY")
+
+	if apiKey == "" {
+		log.Fatal("Please set the BRAVE_API_KEY environment variable. You can get a free key from https://search.brave.com/api")
+	}
+
 	fmt.Println("Searching your query with Brave Search...")
 	fmt.Println("Hold up for a moment...")
 
@@ -28,7 +38,7 @@ func BraveSearch(query, apiKey string) ([]GoogleSearchResult, error) {
 	req.URL.RawQuery = q.Encode()
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Accept-Encoding", "gzip")
-	req.Header.Set("Authorization", "key "+apiKey)
+	req.Header.Set("X-Subscription-Token", apiKey)
 
 	client := &http.Client{}
 	resp, err := client.Do(req)
@@ -45,7 +55,18 @@ func BraveSearch(query, apiKey string) ([]GoogleSearchResult, error) {
 	var parsed struct {
 		Web BraveWebResults `json:"web"`
 	}
-	dec := json.NewDecoder(resp.Body)
+
+	var reader io.Reader = resp.Body
+	if resp.Header.Get("Content-Encoding") == "gzip" {
+		gz, err := gzip.NewReader(resp.Body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create gzip reader: %w", err)
+		}
+		defer gz.Close()
+		reader = gz
+	}
+
+	dec := json.NewDecoder(reader)
 	if err := dec.Decode(&parsed); err != nil {
 		return nil, err
 	}
@@ -63,11 +84,6 @@ func BraveSearch(query, apiKey string) ([]GoogleSearchResult, error) {
 }
 
 func main() {
-	apiKey := os.Getenv("BRAVE_API_KEY")
-	if apiKey == "" {
-		log.Fatal("Please set the BRAVE_API_KEY environment variable. You can get a free key from https://search.brave.com/api")
-	}
-
 	if err := os.MkdirAll("results", 0755); err != nil {
 		log.Fatalf("Failed to create results directory: %v", err)
 	}
@@ -80,7 +96,7 @@ func main() {
 	}
 	query = strings.TrimSpace(query)
 
-	searchResults, err := BraveSearch(query, apiKey)
+	searchResults, err := BraveSearch(query)
 	if err != nil {
 		log.Printf("Error: %v", err)
 		return
@@ -114,11 +130,26 @@ func main() {
 				log.Printf("Skipping empty content for %d.%s \n", r.ResultRank, r.ResultTitle)
 				continue
 			}
+
+			// Additional validation for content
+			if len(content) > 10*1024*1024 { // 10MB limit
+				log.Printf("Content too large for %d.%s, truncating\n", r.ResultRank, r.ResultTitle)
+				content = content[:10*1024*1024]
+			}
+
 			newTitle := SanitizeFileName(r.ResultTitle)
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
 			if err != nil {
-				log.Printf("Error saving content for %d.%s \n", r.ResultRank, r.ResultTitle)
+				log.Printf("Error saving content for %d.%s: %v\n", r.ResultRank, r.ResultTitle, err)
+				// Try to save with a more aggressive cleaning
+				cleanedContent := strings.ToValidUTF8(content, "")
+				err = SaveTextToFile(cleanedContent, filename)
+				if err != nil {
+					log.Printf("Failed to save even after UTF-8 cleaning for %d.%s: %v\n", r.ResultRank, r.ResultTitle, err)
+				} else {
+					log.Printf("File saved after UTF-8 cleaning to %s\n", filename)
+				}
 			} else {
 				log.Printf("File successfully saved to %s\n", filename)
 			}
