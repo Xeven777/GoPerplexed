@@ -2,64 +2,70 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"runtime"
 	"strings"
 	"sync"
-
-	serpapi "github.com/serpapi/google-search-results-golang"
 )
 
-func SerpApiGoogleSearch(query, lang, location, apiKey string) ([]GoogleSearchResult, error) {
-	parameter := map[string]string{
-		"q":        query,
-		"hl":       lang,
-		"location": location,
-		"engine":   "google",
-		"num":      "15",
-	}
-	fmt.Println("Searching your query in Google...")
+func BraveSearch(query, apiKey string) ([]GoogleSearchResult, error) {
+	fmt.Println("Searching your query with Brave Search...")
 	fmt.Println("Hold up for a moment...")
 
-	search := serpapi.NewGoogleSearch(parameter, apiKey)
-	data, err := search.GetJSON()
+	req, err := http.NewRequest("GET", "https://api.search.brave.com/res/v1/web/search", nil)
 	if err != nil {
 		return nil, err
 	}
 
-	var results []GoogleSearchResult
-	if organicResults, ok := data["organic_results"].([]any); ok {
-		for i, result := range organicResults {
-			if resultData, ok := result.(map[string]any); ok {
-				var link, title, snippet string
-				if l, ok := resultData["link"].(string); ok {
-					link = l
-				}
-				if t, ok := resultData["title"].(string); ok {
-					title = t
-				}
-				if s, ok := resultData["snippet"].(string); ok {
-					snippet = s
-				}
-				results = append(results, GoogleSearchResult{
-					ResultRank:  i + 1,
-					ResultUrl:   link,
-					ResultTitle: title,
-					ResultDesc:  snippet,
-				})
-			}
-		}
+	q := req.URL.Query()
+	q.Add("q", query)
+	q.Add("count", "15")
+	req.URL.RawQuery = q.Encode()
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept-Encoding", "gzip")
+	req.Header.Set("Authorization", "key "+apiKey)
+
+	client := &http.Client{}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != 200 {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("Brave API error: %s\n%s", resp.Status, string(body))
 	}
 
+	var parsed struct {
+		Web BraveWebResults `json:"web"`
+	}
+	dec := json.NewDecoder(resp.Body)
+	if err := dec.Decode(&parsed); err != nil {
+		return nil, err
+	}
+
+	var results []GoogleSearchResult
+	for i, r := range parsed.Web.Results {
+		results = append(results, GoogleSearchResult{
+			ResultRank:  i + 1,
+			ResultUrl:   r.URL,
+			ResultTitle: r.Title,
+			ResultDesc:  r.Description,
+		})
+	}
 	return results, nil
 }
 
 func main() {
-	apiKey := os.Getenv("SERPAPI_KEY")
+	apiKey := os.Getenv("BRAVE_API_KEY")
 	if apiKey == "" {
-		log.Fatal("Please set the SERPAPI_KEY environment variable. You can get a free key from https://serpapi.com/")
+		log.Fatal("Please set the BRAVE_API_KEY environment variable. You can get a free key from https://search.brave.com/api")
 	}
 
 	if err := os.MkdirAll("results", 0755); err != nil {
@@ -74,7 +80,7 @@ func main() {
 	}
 	query = strings.TrimSpace(query)
 
-	searchResults, err := SerpApiGoogleSearch(query, "en", "India", apiKey)
+	searchResults, err := BraveSearch(query, apiKey)
 	if err != nil {
 		log.Printf("Error: %v", err)
 		return

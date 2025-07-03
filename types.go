@@ -14,3 +14,13 @@ type ScrapedPage struct {
 	Title   string
 	Error   error
 }
+
+type BraveWebResult struct {
+	Title       string `json:"title"`
+	URL         string `json:"url"`
+	Description string `json:"description"`
+}
+
+type BraveWebResults struct {
+	Results []BraveWebResult `json:"results"`
+}
