@@ -1,19 +1,22 @@
 package main
 
 import (
-	"bufio"
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
 	"os"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/briandowns/spinner"
+	"github.com/fatih/color"
 	"github.com/joho/godotenv"
+	"github.com/manifoldco/promptui"
+	"github.com/schollz/progressbar/v3"
 )
 
 func BraveSearch(query string) ([]GoogleSearchResult, error) {
@@ -21,11 +24,16 @@ func BraveSearch(query string) ([]GoogleSearchResult, error) {
 	apiKey := os.Getenv("BRAVE_API_KEY")
 
 	if apiKey == "" {
-		log.Fatal("Please set the BRAVE_API_KEY environment variable. You can get a free key from https://search.brave.com/api")
+		color.Red("❌ Please set the BRAVE_API_KEY environment variable")
+		color.Yellow("🔑 You can get a free key from https://search.brave.com/api")
+		os.Exit(1)
 	}
 
-	fmt.Println("Searching your query with Brave Search...")
-	fmt.Println("Hold up for a moment...")
+	// Create spinner for search
+	s := spinner.New(spinner.CharSets[14], 100*time.Millisecond)
+	s.Suffix = " Searching with Brave Search API..."
+	s.Start()
+	defer s.Stop()
 
 	req, err := http.NewRequest("GET", "https://api.search.brave.com/res/v1/web/search", nil)
 	if err != nil {
@@ -84,50 +92,95 @@ func BraveSearch(query string) ([]GoogleSearchResult, error) {
 }
 
 func main() {
+	color.Cyan("\n🔍 GoPerplexed - Advanced Web Search & Scraper")
+	color.Cyan("==============================================\n")
+
 	if err := os.MkdirAll("results", 0755); err != nil {
-		log.Fatalf("Failed to create results directory: %v", err)
+		color.Red("❌ Failed to create results directory: %v", err)
+		os.Exit(1)
 	}
 
-	fmt.Print("Enter search query: ")
-	reader := bufio.NewReader(os.Stdin)
-	query, err := reader.ReadString('\n')
+	prompt := promptui.Prompt{
+		Label: "Enter your search query",
+		Validate: func(input string) error {
+			if len(strings.TrimSpace(input)) == 0 {
+				return fmt.Errorf("search query cannot be empty")
+			}
+			return nil
+		},
+	}
+
+	query, err := prompt.Run()
 	if err != nil {
-		log.Fatalf("Error reading query: %v", err)
+		if err == promptui.ErrInterrupt {
+			color.Yellow("\n👋 Goodbye!")
+			os.Exit(0)
+		}
+		color.Red("❌ Error reading query: %v", err)
+		os.Exit(1)
 	}
 	query = strings.TrimSpace(query)
 
+	color.Green("\n🚀 Starting search for: %s", color.YellowString(query))
+
 	searchResults, err := BraveSearch(query)
 	if err != nil {
-		log.Printf("Error: %v", err)
+		color.Red("❌ Search Error: %v", err)
 		return
 	}
 	if len(searchResults) == 0 {
-		log.Println("No results found")
+		color.Yellow("⚠️  No results found for your query")
 		return
 	}
-	log.Printf("Scraping completed, got %d results", len(searchResults))
+
+	color.Green("✅ Found %d results! Starting scraping process...", len(searchResults))
 	numCPU := runtime.NumCPU()
 	runtime.GOMAXPROCS(numCPU)
 	maxWorkers := numCPU
 	var wg sync.WaitGroup
 	jobs := make(chan GoogleSearchResult, len(searchResults))
 
+	bar := progressbar.NewOptions(len(searchResults),
+		progressbar.OptionEnableColorCodes(true),
+		progressbar.OptionSetWidth(50),
+		progressbar.OptionSetDescription("📄 Scraping pages..."),
+		progressbar.OptionSetTheme(progressbar.Theme{
+			Saucer:        "[green]=[reset]",
+			SaucerHead:    "[green]>[reset]",
+			SaucerPadding: " ",
+			BarStart:      "[",
+			BarEnd:        "]",
+		}),
+	)
+
+	var successCount, errorCount int
+	var mu sync.Mutex
+
 	// Worker function: scrape and write file immediately
 	worker := func() {
 		defer wg.Done()
 		for r := range jobs {
 			if !strings.HasPrefix(r.ResultUrl, "http") {
-				log.Printf("Skipping invalid URL : %s \n", r.ResultUrl)
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				bar.Add(1)
 				continue
 			}
-			log.Printf("Scraping URL: %s\n", r.ResultUrl)
+
 			content, err := ScrapeCleanText(r.ResultUrl)
 			if err != nil {
-				log.Printf("Error scraping the url : %s | %v\n ", r.ResultUrl, err)
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				bar.Add(1)
 				continue
 			}
 			if content == "" {
-				log.Printf("Skipping empty content for %d.%s \n", r.ResultRank, r.ResultTitle)
+				mu.Lock()
+				errorCount++
+				mu.Unlock()
+				bar.Add(1)
 				continue
 			}
 
@@ -135,22 +188,29 @@ func main() {
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
 			if err != nil {
-				log.Printf("Error saving content for %d.%s: %v\n", r.ResultRank, r.ResultTitle, err)
 				// Try to save with a more aggressive cleaning
 				cleanedContent := strings.ToValidUTF8(content, "")
 				err = SaveTextToFile(cleanedContent, filename)
 				if err != nil {
-					log.Printf("Failed to save even after UTF-8 cleaning for %d.%s: %v\n", r.ResultRank, r.ResultTitle, err)
+					mu.Lock()
+					errorCount++
+					mu.Unlock()
 				} else {
-					log.Printf("File saved after UTF-8 cleaning to %s\n", filename)
+					mu.Lock()
+					successCount++
+					mu.Unlock()
 				}
 			} else {
-				log.Printf("File successfully saved to %s\n", filename)
+				mu.Lock()
+				successCount++
+				mu.Unlock()
 			}
+			bar.Add(1)
 		}
 	}
 
-	log.Println("starting concurrent scraping and writing...")
+	color.Blue("\n⚡ Starting concurrent scraping with %d workers...", maxWorkers)
+
 	// Start worker goroutines
 	for range maxWorkers {
 		wg.Add(1)
@@ -164,5 +224,16 @@ func main() {
 	close(jobs)
 	wg.Wait()
 
-	fmt.Print("\n\n---Completed Lets gooo!---\n\n")
+	// Final statistics
+	color.Green("\n🎉 Scraping completed!")
+	color.Green("✅ Successfully scraped: %d pages", successCount)
+	if errorCount > 0 {
+		color.Yellow("⚠️  Failed to scrape: %d pages", errorCount)
+	}
+	color.Cyan("📁 Files saved in './results/' directory")
+	color.Magenta("🚀 Happy searching!\n")
+
+	color.Green("Made by Anish✨")
+	color.HiBlue("www.anish7.me")
+
 }
