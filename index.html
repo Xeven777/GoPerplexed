@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🔍 GoPerplexed</title>
+    <link rel="stylesheet" href="static/style.css" />
+    <link rel="stylesheet" href="static/themes.css" />
+    <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
+</head>
+
+<body class="theme-dark-blue">
+    <main>
+        <section>
+            <h1>🔍 GoPerplexed</h1>
+        </section>
+        <p>A powerful, concurrent web search and scraping tool built in Go that leverages the Brave Search API to find
+            and extract clean text content from web pages.</p>
+        <section>
+            <h2>✨ Features</h2>
+        </section>
+        <ul>
+            <li><strong>🚀 Fast Concurrent Scraping</strong>: Utilizes Go's goroutines for parallel processing</li>
+            <li><strong>🔍 Brave Search Integration</strong>: Uses Brave Search API for accurate results</li>
+            <li><strong>📄 Clean Text Extraction</strong>: Removes scripts, styles, and navigation elements</li>
+            <li><strong>🎯 Smart Content Detection</strong>: Prioritizes main content areas</li>
+            <li><strong>📊 Progress Tracking</strong>: Real-time progress bars and statistics</li>
+            <li><strong>🛡️ Robust Error Handling</strong>: Gracefully handles network issues and invalid content</li>
+            <li><strong>📁 Organized Output</strong>: Saves results in structured text files</li>
+            <li><strong>🌐 UTF-8 Support</strong>: Handles various character encodings properly</li>
+        </ul>
+        <section>
+            <h2>🛠️ Installation</h2>
+        </section>
+        <section>
+            <h3>Prerequisites</h3>
+        </section>
+        <ul>
+            <li>Go 1.24.4 or higher</li>
+            <li>Brave Search API key (free tier available)</li>
+        </ul>
+        <section>
+            <h3>Setup</h3>
+        </section>
+        <ol>
+            <li>
+                <p><strong>Clone the repository:</strong></p>
+                <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>git clone https://github.com/xeven777/goperplexed.git
+</span></span><span style="display:flex;"><span>cd goperplexed
+</span></span></code></pre>
+            </li>
+            <li>
+                <p><strong>Install dependencies:</strong></p>
+                <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>go mod download
+</span></span></code></pre>
+            </li>
+            <li>
+                <p><strong>Set up environment variables:</strong><br />
+                    Create a <code>.env</code> file in the project root:</p>
+                <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>BRAVE_API_KEY<span style="color:#f92672">=</span>your_brave_api_key_here
+</span></span></code></pre>
+            </li>
+            <li>
+                <p><strong>Get your Brave Search API key:</strong></p>
+                <ul>
+                    <li>Visit <a href="https://search.brave.com/api">Brave Search API</a></li>
+                    <li>Sign up for a free account</li>
+                    <li>Generate your API key</li>
+                </ul>
+            </li>
+            <li>
+                <p><strong>Build the application:</strong></p>
+                <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>go build -o goperplexed
+</span></span></code></pre>
+            </li>
+        </ol>
+        <section>
+            <h2>🚀 Usage</h2>
+        </section>
+        <section>
+            <h3>Basic Usage</h3>
+        </section>
+        <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>./goperplexed
+</span></span></code></pre>
+        <p>The application will prompt you to enter a search query. After entering your query, it will:</p>
+        <ol>
+            <li>Search using the Brave Search API</li>
+            <li>Display found results</li>
+            <li>Scrape each page concurrently</li>
+            <li>Save clean text content to the <code>results/</code> directory</li>
+        </ol>
+        <section>
+            <h3>Example Output Structure</h3>
+        </section>
+        <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>results/
+</span></span><span style="display:flex;"><span>├── page_1_Example_Website_Title.txt
+</span></span><span style="display:flex;"><span>├── page_2_Another_Great_Article.txt
+</span></span><span style="display:flex;"><span>├── page_3_Relevant_Blog_Post.txt
+</span></span><span style="display:flex;"><span>└── ...
+</span></span></code></pre>
+        <section>
+            <h2>🏗️ Architecture</h2>
+        </section>
+        <section>
+            <h3>Core Components</h3>
+        </section>
+        <ul>
+            <li><strong><code>main.go</code></strong>: Entry point, user interface, and orchestration</li>
+            <li><strong><code>types.go</code></strong>: Data structures and type definitions</li>
+            <li><strong><code>utils.go</code></strong>: Utility functions for scraping and text processing</li>
+        </ul>
+        <section>
+            <h3>Key Functions</h3>
+        </section>
+        <ul>
+            <li><strong><code>BraveSearch()</code></strong>: Interfaces with Brave Search API</li>
+            <li><strong><code>ScrapeCleanText()</code></strong>: Extracts clean text from web pages</li>
+            <li><strong><code>SaveTextToFile()</code></strong>: Saves processed content to files</li>
+            <li><strong><code>CleanUTF8()</code></strong>: Ensures proper UTF-8 encoding</li>
+        </ul>
+        <section>
+            <h3>Concurrency Model</h3>
+        </section>
+        <p>The application uses a worker pool pattern:</p>
+        <ul>
+            <li>Number of workers = CPU cores</li>
+            <li>Each worker processes URLs independently</li>
+            <li>Progress is tracked across all workers</li>
+            <li>Results are saved immediately upon completion</li>
+        </ul>
+        <section>
+            <h2>📊 Dependencies</h2>
+        </section>
+        <ul>
+            <li><strong><a href="https://github.com/PuerkitoBio/goquery">goquery</a></strong>: HTML parsing and
+                manipulation</li>
+            <li><strong><a href="https://github.com/joho/godotenv">godotenv</a></strong>: Environment variable
+                management</li>
+            <li><strong><a href="https://github.com/manifoldco/promptui">promptui</a></strong>: Interactive command-line
+                prompts</li>
+            <li><strong><a href="https://github.com/briandowns/spinner">spinner</a></strong>: Loading animations</li>
+            <li><strong><a href="https://github.com/schollz/progressbar">progressbar</a></strong>: Progress
+                visualization</li>
+            <li><strong><a href="https://github.com/fatih/color">color</a></strong>: Colored terminal output</li>
+        </ul>
+        <section>
+            <h2>🔧 Configuration</h2>
+        </section>
+        <section>
+            <h3>Environment Variables</h3>
+        </section>
+        <table>
+            <thead>
+                <tr>
+                    <th>Variable</th>
+                    <th>Description</th>
+                    <th>Required</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>BRAVE_API_KEY</code></td>
+                    <td>Your Brave Search API key</td>
+                    <td>Yes</td>
+                </tr>
+            </tbody>
+        </table>
+        <section>
+            <h3>Search Parameters</h3>
+        </section>
+        <p>The application uses the following search parameters:</p>
+        <ul>
+            <li><strong>Count</strong>: 15 results per search</li>
+            <li><strong>Format</strong>: JSON response</li>
+            <li><strong>Encoding</strong>: Gzip compression supported</li>
+        </ul>
+        <section>
+            <h2>🎯 Text Processing</h2>
+        </section>
+        <section>
+            <h3>Content Extraction Strategy</h3>
+        </section>
+        <ol>
+            <li><strong>HTML Parsing</strong>: Uses goquery for robust DOM manipulation</li>
+            <li><strong>Element Removal</strong>: Strips scripts, styles, navigation, and forms</li>
+            <li><strong>Content Prioritization</strong>: Focuses on main content areas (<code>main</code>,
+                <code>article</code>, <code>section</code>)
+            </li>
+            <li><strong>Text Cleaning</strong>: Normalizes whitespace and removes invalid characters</li>
+            <li><strong>UTF-8 Validation</strong>: Ensures proper character encoding</li>
+        </ol>
+        <section>
+            <h3>File Naming Convention</h3>
+        </section>
+        <p>Files are saved with the pattern:</p>
+        <pre tabindex="0" style="color:#f8f8f2;background-color:#272822;"><code><span style="display:flex;"><span>page_{rank}_{sanitized_title}.txt
+</span></span></code></pre>
+        <p>Where:</p>
+        <ul>
+            <li><code>rank</code>: Search result position (1-based)</li>
+            <li><code>sanitized_title</code>: Cleaned version of the page title</li>
+        </ul>
+        <section>
+            <h2>🚨 Error Handling</h2>
+        </section>
+        <p>The application handles various error scenarios:</p>
+        <ul>
+            <li>Invalid API keys</li>
+            <li>Network timeouts</li>
+            <li>Invalid URLs</li>
+            <li>Charset encoding issues</li>
+            <li>File system errors</li>
+            <li>HTML parsing failures</li>
+        </ul>
+        <section>
+            <h2>📈 Performance</h2>
+        </section>
+        <ul>
+            <li><strong>Concurrent Processing</strong>: Utilizes all CPU cores</li>
+            <li><strong>Memory Efficient</strong>: Streams content processing</li>
+            <li><strong>Progress Tracking</strong>: Real-time status updates</li>
+            <li><strong>Graceful Degradation</strong>: Continues processing despite individual failures</li>
+        </ul>
+        <section>
+            <h2>🤝 Contributing</h2>
+        </section>
+        <ol>
+            <li>Fork the repository</li>
+            <li>Create a feature branch: <code>git checkout -b feature-name</code></li>
+            <li>Commit your changes: <code>git commit -am 'Add feature'</code></li>
+            <li>Push to the branch: <code>git push origin feature-name</code></li>
+            <li>Submit a pull request</li>
+        </ol>
+        <section>
+            <h2>🌟 Author</h2>
+        </section>
+        <p><strong>Anish</strong> - <a href="https://www.anish7.me">anish7.me</a></p>
+        <hr />
+        <p><em>Made with ❤️ and Go</em></p>
+    </main>
+
+    <footer>
+        <p>Generated by Markdown-to-HTML Generator 🚀</p>
+    </footer>
+
+    <script src="static/script.js"></script>
+</body>
+
+</html>
