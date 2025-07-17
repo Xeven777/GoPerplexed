@@ -41,15 +41,12 @@ func ScrapeCleanText(url string) (string, error) {
 		return "", fmt.Errorf("bad status code: %d %s", res.StatusCode, res.Status)
 	}
 
-	// Convert to UTF-8 if needed
 	contentType := res.Header.Get("Content-Type")
 	reader, err := charset.NewReader(res.Body, contentType)
 	if err != nil {
-		// If charset detection fails, try to read as-is
 		reader = res.Body
 	}
 
-	// Read the response body
 	body, err := io.ReadAll(reader)
 	if err != nil {
 		return "", fmt.Errorf("failed to read response body: %w", err)
@@ -120,8 +117,6 @@ func CleanUTF8(text string) string {
 		if r == utf8.RuneError {
 			continue
 		}
-
-		// Skip surrogate pairs (invalid in UTF-8)
 		if r >= 0xD800 && r <= 0xDFFF {
 			continue
 		}
@@ -132,15 +127,12 @@ func CleanUTF8(text string) string {
 	return result.String()
 }
 
-// ValidateAndCleanContent performs additional validation and cleaning
 func ValidateAndCleanContent(content string) string {
-	// Remove null bytes
 	content = strings.ReplaceAll(content, "\x00", "")
 
 	// Clean UTF-8
 	content = CleanUTF8(content)
 
-	// Normalize line endings
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	content = strings.ReplaceAll(content, "\r", "\n")
 

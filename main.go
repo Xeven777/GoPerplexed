@@ -29,7 +29,6 @@ func BraveSearch(query string) ([]GoogleSearchResult, error) {
 		os.Exit(1)
 	}
 
-	// Create spinner for search
 	s := spinner.New(spinner.CharSets[14], 100*time.Millisecond)
 	s.Suffix = " Searching with Brave Search API..."
 	s.Start()
@@ -57,7 +56,7 @@ func BraveSearch(query string) ([]GoogleSearchResult, error) {
 
 	if resp.StatusCode != 200 {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("Brave API error: %s\n%s", resp.Status, string(body))
+		return nil, fmt.Errorf("brave API error: %s\n%s", resp.Status, string(body))
 	}
 
 	var parsed struct {
@@ -156,7 +155,6 @@ func main() {
 	var successCount, errorCount int
 	var mu sync.Mutex
 
-	// Worker function: scrape and write file immediately
 	worker := func() {
 		defer wg.Done()
 		for r := range jobs {
@@ -188,7 +186,6 @@ func main() {
 			filename := fmt.Sprintf("results/page_%d_%s.txt", r.ResultRank, newTitle)
 			err = SaveTextToFile(content, filename)
 			if err != nil {
-				// Try to save with a more aggressive cleaning
 				cleanedContent := strings.ToValidUTF8(content, "")
 				err = SaveTextToFile(cleanedContent, filename)
 				if err != nil {
@@ -211,13 +208,11 @@ func main() {
 
 	color.Blue("\n⚡ Starting concurrent scraping with %d workers...", maxWorkers)
 
-	// Start worker goroutines
 	for range maxWorkers {
 		wg.Add(1)
 		go worker()
 	}
 
-	// Feed jobs
 	for _, result := range searchResults {
 		jobs <- result
 	}
